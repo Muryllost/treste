@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LinuxSim Pro - Simulador Educacional TCC</title>
+    
+    <!-- Fonts: Inter for UI, Fira Code for Terminal -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['Fira Code', 'monospace'],
+                    },
+                    colors: {
+                        ubuntu: {
+                            orange: '#E95420',
+                            dark: '#2C001E',
+                            light: '#77216F',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+        
+        #terminal-container::-webkit-scrollbar-track { background: #0c0c0c; }
+        
+        .blinking-cursor {
+            display: inline-block;
+            width: 8px;
+            height: 17px;
+            background-color: #cbd5e1;
+            animation: blink 1s step-end infinite;
+            vertical-align: text-bottom;
+            margin-left: 1px;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0; }
+        }
+
+        input:focus { outline: none; }
+        
+        /* Glassmorphism effects */
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-200 h-screen flex flex-col overflow-hidden selection:bg-ubuntu-orange selection:text-white">
+
+    <!-- Modal "Sobre o Projeto" (TCC) -->
+    <div id="about-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center hidden opacity-0 transition-opacity duration-300">
+        <div class="bg-slate-800 border border-slate-600 rounded-2xl shadow-2xl max-w-lg w-full p-6 transform scale-95 transition-transform duration-300" id="about-content">
+            <div class="flex justify-between items-start mb-4">
+                <div class="flex items-center gap-3">
+                    <div class="bg-ubuntu-orange/20 p-2 rounded-lg">
+                        <i data-lucide="graduation-cap" class="w-6 h-6 text-ubuntu-orange"></i>
+                    </div>
+                    <h2 class="text-xl font-bold text-white">Sobre o Projeto (TCC)</h2>
+                </div>
+                <button onclick="toggleModal()" class="text-slate-400 hover:text-white transition-colors">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div class="space-y-4 text-slate-300 text-sm">
+                <p>O <strong>LinuxSim Pro</strong> é uma ferramenta educacional desenvolvida como Trabalho de Conclusão de Curso.</p>
+                <p>Seu objetivo é simular um ambiente de terminal Ubuntu, oferecendo aos estudantes um espaço seguro para treinar comandos de Administração de Sistemas e Redes.</p>
+                <ul class="list-disc pl-5 space-y-2 text-slate-400">
+                    <li>30 Comandos Administrativos baseados na certificação LPI.</li>
+                    <li>10 Comandos de Rede para diagnóstico e configuração.</li>
+                    <li>Motor de parsing e simulação assíncrona.</li>
+                    <li>Auditoria de comandos e exportação de logs em CSV.</li>
+                </ul>
+            </div>
+            <div class="mt-6 pt-4 border-t border-slate-700 flex justify-end">
+                <button onclick="toggleModal()" class="bg-ubuntu-orange hover:bg-orange-600 text-white px-4 py-2 rounded-lg font-semibold text-sm transition-colors shadow-lg shadow-ubuntu-orange/20">
+                    Começar Simulação
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header Principal -->
+    <header class="bg-slate-900 border-b border-slate-800 text-white px-4 py-3 flex justify-between items-center shadow-md z-20 shrink-0">
+        <div class="flex items-center gap-4">
+            <div class="flex items-center gap-2">
+                <i data-lucide="terminal-square" class="text-ubuntu-orange w-6 h-6"></i>
+                <h1 class="text-lg font-bold tracking-wide">Linux<span class="text-ubuntu-orange">Sim</span></h1>
+            </div>
+            <div class="hidden sm:flex items-center gap-2 bg-slate-800 px-3 py-1 rounded-full border border-slate-700">
+                <span class="text-xs font-semibold text-slate-400">Progresso de Aprendizado:</span>
+                <div class="w-32 h-2 bg-slate-900 rounded-full overflow-hidden">
+                    <div id="progress-bar" class="h-full bg-green-500 transition-all duration-500 w-0"></div>
+                </div>
+                <span id="progress-text" class="text-xs font-bold text-green-400">0/40</span>
+            </div>
+        </div>
+        <div class="flex gap-3">
+            <button onclick="toggleModal()" class="flex items-center gap-2 text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-700 transition-colors">
+                <i data-lucide="info" class="w-4 h-4"></i> <span class="hidden sm:inline">Sobre</span>
+            </button>
+            <div class="flex items-center gap-2 text-xs font-semibold bg-green-500/10 text-green-400 px-3 py-1.5 rounded-lg border border-green-500/20">
+                <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse shadow-[0_0_8px_#22c55e]"></span> Engine Ativa
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content 3-Column Layout -->
+    <main class="flex-1 flex overflow-hidden bg-slate-900">
+        
+        <!-- LEFT: Command List (280px) -->
+        <aside class="w-72 bg-slate-800/50 border-r border-slate-700 flex flex-col hidden md:flex shrink-0 z-10">
+            <div class="p-4 border-b border-slate-700/50">
+                <div class="relative">
+                    <i data-lucide="search" class="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-slate-500"></i>
+                    <input type="text" id="search-cmd" placeholder="Procurar comando..." class="w-full bg-slate-900 border border-slate-600 text-sm rounded-lg pl-9 pr-3 py-2 text-slate-300 placeholder-slate-500 focus:outline-none focus:border-ubuntu-orange focus:ring-1 focus:ring-ubuntu-orange transition-all">
+                </div>
+            </div>
+            <div class="flex-1 overflow-y-auto p-3 custom-scroll" id="command-list-container">
+                <!-- A lista de comandos será injetada aqui via JavaScript -->
+            </div>
+        </aside>
+
+        <!-- CENTER: Terminal (Flex-1) -->
+        <div class="flex-1 flex flex-col bg-[#0c0c0c] relative shadow-[0_0_30px_rgba(0,0,0,0.5)] z-0 min-w-0 border-x border-black">
+            <!-- Terminal Header fake -->
+            <div class="h-9 bg-gradient-to-r from-[#2d2d2d] to-[#1a1a1a] w-full flex items-center px-4 gap-2 border-b border-black shrink-0">
+                <div class="flex gap-2">
+                    <div class="w-3 h-3 rounded-full bg-[#ff5f56] shadow-sm"></div>
+                    <div class="w-3 h-3 rounded-full bg-[#ffbd2e] shadow-sm"></div>
+                    <div class="w-3 h-3 rounded-full bg-[#27c93f] shadow-sm"></div>
+                </div>
+                <div class="flex-1 flex justify-center">
+                    <span class="text-xs text-slate-400 font-sans font-medium flex items-center gap-2">
+                        <i data-lucide="folder-closed" class="w-3 h-3"></i> admin@linuxsim: ~
+                    </span>
+                </div>
+            </div>
+
+            <!-- Terminal Interativo Completo -->
+            <div id="terminal-container" class="flex-1 overflow-y-auto p-5 font-mono text-sm cursor-text" onclick="document.getElementById('cmd-input').focus()">
+                
+                <!-- Área de Outputs Anteriores -->
+                <div id="terminal-output" class="whitespace-pre-wrap flex flex-col gap-1.5 leading-relaxed">
+                    <div class="text-green-400 mb-4 bg-green-900/10 p-4 rounded-lg border border-green-900/30">
+<span class="font-bold text-white">Ubuntu 22.04.3 LTS (GNU/Linux 5.15.0 virtual x86_64)</span>
+
+ * Simulador Educacional TCC Iniciado com Sucesso.
+ * O ambiente está sendo auditado. Use comandos válidos.
+ * Digite <span class="text-ubuntu-orange">'help'</span> para a lista ou use o menu lateral.
+                    </div>
+                </div>
+
+                <!-- Linha de Input Atual (Inline) -->
+                <div class="flex items-start mt-2">
+                    <span class="text-green-400 font-bold mr-2 whitespace-nowrap" id="prompt-label">admin@linuxsim:~$</span>
+                    <div class="relative flex-1 flex">
+                        <input type="text" id="cmd-input" class="absolute inset-0 w-full opacity-0 z-10 cursor-text" autofocus autocomplete="off" spellcheck="false">
+                        <div class="text-white break-all flex-1 min-h-[20px]">
+                            <span id="cmd-text"></span><span class="blinking-cursor" id="fake-cursor"></span>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- RIGHT: Dashboards (320px) -->
+        <aside class="w-80 flex flex-col bg-slate-800/50 border-l border-slate-700 hidden lg:flex shrink-0 z-10">
+            
+            <!-- TOP RIGHT: Painel do Instrutor (50%) -->
+            <div class="flex-1 border-b border-slate-700/50 flex flex-col h-1/2">
+                <div class="bg-slate-800/80 px-4 py-3 border-b border-slate-700 flex items-center gap-2 shrink-0">
+                    <div class="bg-blue-500/20 p-1.5 rounded">
+                        <i data-lucide="graduation-cap" class="w-4 h-4 text-blue-400"></i>
+                    </div>
+                    <h2 class="font-bold text-sm text-slate-100">Painel Didático</h2>
+                </div>
+                <div class="p-5 overflow-y-auto flex-1 custom-scroll" id="guide-panel">
+                    <div class="flex flex-col items-center justify-center h-full text-slate-400 text-center space-y-4">
+                        <div class="p-4 bg-slate-800 rounded-full border border-slate-700 shadow-inner">
+                            <i data-lucide="book-open" class="w-8 h-8 text-slate-500"></i>
+                        </div>
+                        <p class="text-sm px-4">Execute um comando para ver a sua estrutura, funcionalidade e teoria associada.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BOTTOM RIGHT: Auditoria e Logs (50%) -->
+            <div class="flex-1 flex flex-col h-1/2 relative">
+                <div class="bg-slate-800/80 px-4 py-3 border-b border-slate-700 flex items-center justify-between shrink-0">
+                    <div class="flex items-center gap-2">
+                        <div class="bg-emerald-500/20 p-1.5 rounded">
+                            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+                        </div>
+                        <h2 class="font-bold text-sm text-slate-100">Auditoria (Logs)</h2>
+                    </div>
+                    <button onclick="exportLogs()" class="text-xs flex items-center gap-1.5 text-slate-300 hover:text-white bg-slate-700 hover:bg-slate-600 px-2 py-1 rounded transition-colors border border-slate-600" title="Exportar Relatório CSV">
+                        <i data-lucide="download" class="w-3 h-3"></i> CSV
+                    </button>
+                </div>
+                <div class="p-3 overflow-y-auto flex-1 bg-slate-900/50 custom-scroll" id="log-panel">
+                    <ul class="space-y-2 font-mono text-[11px]" id="log-list">
+                        <!-- Logs serão injetados aqui -->
+                    </ul>
+                </div>
+            </div>
+
+        </aside>
+
+    </main>
+
+    <script>
+        // Inicializa ícones básicos
+        lucide.createIcons();
+
+        // ==========================================
+        // 1. STATE, ENGINE & TRACKING CONFIG (TCC)
+        // ==========================================
+        const state = {
+            user: 'admin',
+            hostname: 'linuxsim',
+            cwd: '/home/admin',
+            history: [],
+            historyIndex: -1,
+            discoveredCommands: new Set(),
+            logData: [], // Armazena logs para exportação
+            fileSystem: {
+                '/home/admin': ['documentos', 'downloads', 'projetos', 'server.log', 'config.json'],
+                '/': ['bin', 'boot', 'dev', 'etc', 'home', 'root', 'var', 'var/log'],
+                '/etc': ['passwd', 'shadow', 'apt', 'network']
+            }
+        };
+
+        const DOM = {
+            container: document.getElementById('terminal-container'),
+            output: document.getElementById('terminal-output'),
+            input: document.getElementById('cmd-input'),
+            cmdText: document.getElementById('cmd-text'),
+            promptLabel: document.getElementById('prompt-label'),
+            guidePanel: document.getElementById('guide-panel'),
+            logList: document.getElementById('log-list'),
+            cmdListContainer: document.getElementById('command-list-container'),
+            searchInput: document.getElementById('search-cmd'),
+            progressBar: document.getElementById('progress-bar'),
+            progressText: document.getElementById('progress-text'),
+            aboutModal: document.getElementById('about-modal')
+        };
+
+        // Atualiza a exibição visual do comando digitado
+        DOM.input.addEventListener('input', () => {
+            DOM.cmdText.textContent = DOM.input.value;
+            DOM.container.scrollTop = DOM.container.scrollHeight;
+        });
+
+        // ==========================================
+        // 2. MODAL & EXPORT FUNCTIONS (TCC)
+        // ==========================================
+        function toggleModal() {
+            if (DOM.aboutModal.classList.contains('hidden')) {
+                DOM.aboutModal.classList.remove('hidden');
+                setTimeout(() => {
+                    DOM.aboutModal.classList.remove('opacity-0');
+                    DOM.aboutModal.querySelector('#about-content').classList.remove('scale-95');
+                }, 10);
+            } else {
+                DOM.aboutModal.classList.add('opacity-0');
+                DOM.aboutModal.querySelector('#about-content').classList.add('scale-95');
+                setTimeout(() => {
+                    DOM.aboutModal.classList.add('hidden');
+                }, 300);
+            }
+        }
+
+        function exportLogs() {
+            if (state.logData.length === 0) {
+                appendOutput("bash: Nenhuma atividade registada para exportar.", false);
+                return;
+            }
+            
+            // Cria cabeçalho do CSV
+            let csvContent = "Data_Hora;Status;Comando;Categoria\n";
+            state.logData.forEach(log => {
+                csvContent += `${log.time};${log.status};"${log.command}";"${log.category}"\n`;
+            });
+
+            // Trigger Download
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", `auditoria_linuxsim_${new Date().getTime()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            
+            addLog("Relatório Exportado", "export_csv", "success");
+        }
+
+        function updateProgress(cmdName) {
+            if (commands[cmdName] && cmdName !== 'help' && cmdName !== 'clear') {
+                state.discoveredCommands.add(cmdName);
+                const total = Object.keys(commands).length - 2; // exlcui clear e help
+                const current = state.discoveredCommands.size;
+                const pct = (current / total) * 100;
+                
+                DOM.progressBar.style.width = `${pct}%`;
+                DOM.progressText.innerText = `${current}/${total}`;
+            }
+        }
+
+        // ==========================================
+        // 3. DICIONÁRIO DE COMANDOS (40 COMANDOS)
+        // ==========================================
+        const commands = {
+            // --- 30 COMANDOS ADMIN ---
+            "ls": { type: "Admin / Arquivos", execute: (args) => { const path = args[0] || state.cwd; const files = state.fileSystem[path] || ['arquivo1.txt', 'pasta2/']; return `<span class="text-blue-300">${files.join('  ')}</span>`; }, guide: "O comando <strong>ls</strong> (list) lista os ficheiros e diretórios. É a base da navegação no sistema." },
+            "pwd": { type: "Admin / Arquivos", execute: () => state.cwd, guide: "O comando <strong>pwd</strong> (Print Working Directory) imprime no terminal o caminho absoluto do diretório onde o utilizador se encontra." },
+            "cd": { type: "Admin / Arquivos", execute: (args) => { const target = args[0] || '/home/admin'; state.cwd = target === '..' ? '/' : target; DOM.promptLabel.innerText = `${state.user}@${state.hostname}:${state.cwd === '/home/admin' ? '~' : state.cwd}$`; return ""; }, guide: "O comando <strong>cd</strong> (Change Directory) altera o diretório de trabalho atual. Exemplo: 'cd /etc'." },
+            "mkdir": { type: "Admin / Arquivos", execute: (args) => args[0] ? "" : "mkdir: falta operando", guide: "O comando <strong>mkdir</strong> (Make Directory) permite criar novas pastas no sistema." },
+            "rm": { type: "Admin / Arquivos", execute: (args) => args[0] ? "" : "rm: falta operando", guide: "O comando <strong>rm</strong> (Remove) apaga ficheiros de forma definitiva. Usa-se 'rm -r' para apagar diretórios." },
+            "cp": { type: "Admin / Arquivos", execute: (args) => args.length >= 2 ? "" : "cp: falta operando de ficheiro de destino", guide: "O comando <strong>cp</strong> (Copy) copia um ficheiro de uma localização para outra." },
+            "mv": { type: "Admin / Arquivos", execute: (args) => args.length >= 2 ? "" : "mv: falta operando de destino", guide: "O comando <strong>mv</strong> (Move) serve para mover ficheiros ou para renomeá-los, se mantidos no mesmo diretório." },
+            "cat": { type: "Admin / Arquivos", execute: (args) => args[0] ? `Conteúdo lido de ${args[0]}:\nroot:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin` : "cat: falta operando", guide: "O comando <strong>cat</strong> lê dados de ficheiros e apresenta o seu conteúdo como saída padrão na consola." },
+            "nano": { type: "Admin / Arquivos", execute: (args) => `[Editor GNU Nano: Sessão simulada terminada e ficheiro guardado]`, guide: "O <strong>nano</strong> é um editor de texto no terminal amigável e direto, ideal para editar ficheiros de configuração rapidamente." },
+            "touch": { type: "Admin / Arquivos", execute: (args) => args[0] ? "" : "touch: falta operando", guide: "O comando <strong>touch</strong> cria um ficheiro vazio. É usado frequentemente para alterar carimbos de data/hora." },
+            
+            "sudo": { type: "Admin / Permissões", execute: (args) => "[sudo] senha para admin: \nPrivilégios elevados. Comando executado.", guide: "O <strong>sudo</strong> (Superuser Do) permite a um utilizador permitido executar um comando como superutilizador (root)." },
+            "useradd": { type: "Admin / Usuários", execute: (args) => args[0] ? "" : "useradd: especifique o nome de utilizador", guide: "Comando nativo de baixo nível para criar um novo utilizador no Linux." },
+            "usermod": { type: "Admin / Usuários", execute: (args) => args.length > 0 ? "" : "usermod: faltam argumentos", guide: "O <strong>usermod</strong> altera propriedades da conta do utilizador, como adicionar o utilizador a grupos (ex: grupo sudo)." },
+            "passwd": { type: "Admin / Usuários", execute: (args) => `Alterando palavra-passe para ${args[0] || state.user}.\nNova palavra-passe: \nAtualização bem-sucedida.`, guide: "O comando <strong>passwd</strong> atualiza o token de autenticação (palavra-passe) de um utilizador." },
+            "chmod": { type: "Admin / Permissões", execute: (args) => args.length >= 2 ? "" : "chmod: falta operando", guide: "O <strong>chmod</strong> muda as permissões de acesso ao ficheiro. (Ex: chmod 777 ficheiro garante permissão total a todos)." },
+            "chown": { type: "Admin / Permissões", execute: (args) => args.length >= 2 ? "" : "chown: falta operando", guide: "O <strong>chown</strong> (Change Owner) muda o utilizador ou o grupo dono de um ficheiro ou pasta." },
+            
+            "apt": { type: "Admin / Pacotes", execute: (args) => { const sub = args[0]; if(sub === 'update') return "Atingido:1 http://archive.ubuntu.com/ubuntu jammy InRelease\nLendo listas de pacotes... Pronto"; if(sub === 'install') return `Instalando o pacote ${args[1]}...\n[####################] 100%\nConcluído.`; return "apt: subcomando inválido (use update, install, remove)."; }, guide: "O <strong>apt</strong> gere a instalação e remoção de software de forma segura em sistemas baseados em Debian/Ubuntu." },
+            "dpkg": { type: "Admin / Pacotes", execute: (args) => "dpkg: executando ação solicitada (simulação)", guide: "O <strong>dpkg</strong> instala, remove e inspeciona pacotes Debian (.deb) descarregados manualmente." },
+            "snap": { type: "Admin / Pacotes", execute: (args) => `A preparar o snap...\nSimulação concluída.`, guide: "<strong>snap</strong> gere pacotes universais que contêm todas as suas dependências. Criado pela Canonical." },
+            
+            "top": { type: "Admin / Processos", execute: () => "top - 14:20 up 2 days, 1 user, load average: 0.05, 0.02\nTasks: 110 total, 2 running\n%Cpu(s):  1.5 us,  0.5 sy\n[Simulação Terminada]", guide: "O <strong>top</strong> é o gestor de tarefas em modo texto. Mostra processos que mais consomem CPU e RAM em tempo real." },
+            "ps": { type: "Admin / Processos", execute: () => "  PID TTY          TIME CMD\n 3144 pts/0    00:00:01 bash\n 5521 pts/0    00:00:00 ps", guide: "O <strong>ps</strong> tira um retrato pontual dos processos ativos vinculados ao terminal atual." },
+            "kill": { type: "Admin / Processos", execute: (args) => args[0] ? `Sinal SIGTERM(15) enviado para PID ${args[0]}` : "kill: argumento inválido", guide: "O <strong>kill</strong> envia sinais a processos. O uso mais comum é para forçar o encerramento de programas bloqueados (PID)." },
+            
+            "df": { type: "Admin / Sistema", execute: () => "Sist. Arq.     Tam. Usado Disp. Uso% Montado em\n/dev/sda1       50G   15G   32G  32% /\ntmpfs          3.9G     0  3.9G   0% /run", guide: "O <strong>df</strong> (Disk Free) informa a capacidade total e o espaço disponível nos discos montados." },
+            "du": { type: "Admin / Sistema", execute: () => "15M     /home/admin/projetos\n15M     total", guide: "O <strong>du</strong> (Disk Usage) resume a utilização de espaço em disco de uma pasta ou ficheiro específico." },
+            "free": { type: "Admin / Sistema", execute: () => "               total        used        free      shared  buff/cache   available\nMem:         8192000     3000000     3000000      100000     2192000     4500000\nSwap:        2048000           0     2048000", guide: "O <strong>free</strong> permite ver a memória física (RAM) e swap livres e utilizadas do sistema." },
+            
+            "systemctl": { type: "Admin / Serviços", execute: (args) => { const action = args[0]; const service = args[1] || 'servico'; if(action === 'status') return `<span class="text-green-400">●</span> ${service}.service - Serviço TCC\n   Loaded: loaded\n   Active: active (running) since ...`; if(['start', 'stop', 'restart'].includes(action)) return `Comando de gestão executado para ${service}.`; return "systemctl: comando desconhecido."; }, guide: "O <strong>systemctl</strong> gere o sistema e o gestor de serviços (systemd). Usado para iniciar/parar serviços como o Apache ou MySQL." },
+            "journalctl": { type: "Admin / Logs", execute: () => "-- Logs begin at Mon 2023-10-01 00:00:00 UTC --\nOct 01 10:00 kernel: Booting Linux kernel...\nOct 01 10:01 systemd: Reached target Graphical Interface.", guide: "O <strong>journalctl</strong> extrai os logs centralizados recolhidos e estruturados pelo systemd." },
+            "tail": { type: "Admin / Logs", execute: (args) => `...fim do ficheiro...\nLinha 98: Status OK\nLinha 99: Worker active\nLinha 100: Done.`, guide: "O <strong>tail</strong> escreve a última parte (geralmente as 10 últimas linhas) de ficheiros para o standard output. Excelente para ver logs em tempo real (-f)." },
+            "grep": { type: "Admin / Texto", execute: (args) => args.length >= 2 ? `A pesquisar '${args[0]}'...\n<span class="text-red-400 font-bold">${args[0]}</span> found at line 42.` : "grep: faltam argumentos", guide: "O <strong>grep</strong> processa texto linha a linha e imprime as linhas que coincidem com a expressão ou palavra procurada." },
+            "clear": { type: "Admin / Utilitário", execute: () => { DOM.output.innerHTML = ""; return ""; }, guide: "O comando <strong>clear</strong> limpa a visibilidade do ecrã do terminal atual." },
+
+            // --- 10 COMANDOS DE REDE ---
+            "ping": { type: "Rede / Diagnóstico", execute: (args) => { const target = args[0] || "1.1.1.1"; return `PING ${target} (1.1.1.1) 56(84) bytes of data.\n64 bytes from ${target}: icmp_seq=1 ttl=59 time=12.2 ms\n64 bytes from ${target}: icmp_seq=2 ttl=59 time=12.8 ms\n--- ${target} ping statistics ---\n2 packets transmitted, 2 received, 0% packet loss`; }, guide: "O comando <strong>ping</strong> utiliza pacotes ICMP ECHO_REQUEST para obter uma resposta ICMP ECHO_RESPONSE de um anfitrião." },
+            "traceroute": { type: "Rede / Diagnóstico", execute: (args) => `traceroute to ${args[0]||'google.com'} (142.250.190.46), 30 hops max\n 1  192.168.1.1  1.2 ms\n 2  10.0.0.1  15.4 ms\n 3  142.250.190.46  20.1 ms`, guide: "Imprime a rota que os pacotes IP tomam para chegar ao anfitrião da rede destino (saltos de router em router)." },
+            "mtr": { type: "Rede / Diagnóstico", execute: (args) => `My traceroute  [v0.94]\nubuntu -> ${args[0]||'host'}\n Host                                Loss%   Snt   Last   Avg  Best  Wrst\n 1. 192.168.1.1                       0.0%    10    1.5   1.4   1.1   1.8`, guide: "Combina a funcionalidade dos programas traceroute e ping numa ferramenta contínua de diagnóstico de rede." },
+            
+            "ip": { type: "Rede / Configuração", execute: (args) => { if(args[0] === 'a') return "1: lo: <LOOPBACK,UP> mtu 65536\n    inet 127.0.0.1/8 scope host lo\n2: eth0: <BROADCAST,UP> mtu 1500\n    inet 192.168.1.50/24 brd 192.168.1.255"; if(args[0] === 'route') return "default via 192.168.1.1 dev eth0 \n192.168.1.0/24 dev eth0 scope link src 192.168.1.50"; return "ip: argumento incompleto (tente 'ip a' ou 'ip route')"; }, guide: "O comando <strong>ip</strong> mostra / manipula routing, dispositivos de rede, e túneis (substituto moderno do ifconfig)." },
+            "ifconfig": { type: "Rede / Configuração", execute: () => "eth0: flags=4163<UP,BROADCAST,RUNNING>  mtu 1500\n        inet 192.168.1.50  netmask 255.255.255.0  broadcast 192.168.1.255", guide: "O <strong>ifconfig</strong> configura as interfaces de rede residentes no kernel. Declarado obsoleto, mas ainda útil em muitos sistemas." },
+            "ss": { type: "Rede / Conexões", execute: () => "Netid  State      Recv-Q  Send-Q  Local Address:Port    Peer Address:Port\ntcp    LISTEN     0       128     0.0.0.0:22            0.0.0.0:*\ntcp    ESTAB      0       0       192.168.1.50:22       10.0.0.5:54321", guide: "O comando <strong>ss</strong> (Socket Statistics) é usado para despejar estatísticas de sockets. Permite visualizar que portas estão abertas e ativas." },
+            
+            "nslookup": { type: "Rede / DNS", execute: (args) => `Server:		1.1.1.1\nAddress:	1.1.1.1#53\n\nNon-authoritative answer:\nName:	${args[0] || 'exemplo.com'}\nAddress: 93.184.216.34`, guide: "O <strong>nslookup</strong> é um programa utilizado para consultar servidores de nomes de domínio da Internet (DNS)." },
+            "dig": { type: "Rede / DNS", execute: (args) => `; <<>> DiG 9.18 <<>> ${args[0] || 'exemplo.com'}\n;; ANSWER SECTION:\n${args[0] || 'exemplo.com'}.		300	IN	A	93.184.216.34`, guide: "O comando <strong>dig</strong> fornece informações mais detalhadas sobre DNS. É a ferramenta favorita dos administradores de redes para troubleshoooting." },
+            
+            "curl": { type: "Rede / Web", execute: (args) => `<!DOCTYPE html>\n<html>\n<head><title>Success</title></head>\n<body><h1>200 OK Response</h1></body>\n</html>`, guide: "O <strong>curl</strong> é uma ferramenta de linha de comando para transferir dados especificados através da sintaxe URL." },
+            "wget": { type: "Rede / Web", execute: (args) => `A ligar a ${args[0] || 'url'}... conectado.\nA solicitação HTTP enviada, aguardar resposta... 200 OK\nFicheiro guardado [100%]`, guide: "O <strong>wget</strong> permite a recuperação não-interativa de ficheiros na Web (útil para criar scripts de instalação automática)." }
+        };
+
+        commands['help'] = {
+            type: "Sistema",
+            execute: () => {
+                const keys = Object.keys(commands).filter(k => k !== 'help');
+                return "Comandos disponíveis no simulador:\n" + keys.join(", ");
+            },
+            guide: "O comando <strong>help</strong> não é nativo do Linux desta forma, mas neste simulador ele ajuda-o a listar as 40 opções parametrizadas no TCC."
+        };
+
+        // ==========================================
+        // 4. RENDERIZAR & FILTRAR COMANDOS (SIDEBAR)
+        // ==========================================
+        function renderCommandSidebar() {
+            const grouped = {};
+            for (const [cmd, obj] of Object.entries(commands)) {
+                if (!grouped[obj.type]) grouped[obj.type] = [];
+                grouped[obj.type].push(cmd);
+            }
+
+            DOM.cmdListContainer.innerHTML = '';
+            for (const [type, cmds] of Object.entries(grouped)) {
+                const groupDiv = document.createElement('div');
+                groupDiv.className = 'mb-4 cmd-group';
+                groupDiv.dataset.type = type.toLowerCase();
+                
+                let icon = 'folder';
+                if(type.includes('Rede')) icon = 'network';
+                if(type.includes('Processos')) icon = 'cpu';
+                if(type.includes('Permissões') || type.includes('Usuários')) icon = 'users';
+                if(type.includes('Pacotes')) icon = 'package';
+                if(type.includes('Logs') || type.includes('Texto')) icon = 'file-text';
+                
+                groupDiv.innerHTML = `
+                    <h3 class="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2 px-1 flex items-center gap-1.5">
+                        <i data-lucide="${icon}" class="w-3 h-3"></i> ${type}
+                    </h3>
+                `;
+                
+                const ul = document.createElement('ul');
+                ul.className = 'space-y-0.5';
+                
+                cmds.forEach(cmd => {
+                    const li = document.createElement('li');
+                    li.className = 'cmd-item';
+                    li.dataset.cmd = cmd.toLowerCase();
+                    li.innerHTML = `
+                        <button class="w-full text-left px-3 py-1.5 rounded-lg hover:bg-slate-700/50 hover:text-ubuntu-orange focus:bg-slate-700 transition-colors text-sm font-mono text-slate-300 flex justify-between group" onclick="fillCommand('${cmd}')">
+                            <span>${cmd}</span>
+                            <i data-lucide="chevron-right" class="w-4 h-4 opacity-0 group-hover:opacity-100 text-ubuntu-orange transition-opacity"></i>
+                        </button>
+                    `;
+                    ul.appendChild(li);
+                });
+                
+                groupDiv.appendChild(ul);
+                DOM.cmdListContainer.appendChild(groupDiv);
+            }
+            lucide.createIcons();
+        }
+
+        // Função do Filtro
+        DOM.searchInput.addEventListener('input', (e) => {
+            const term = e.target.value.toLowerCase();
+            const groups = document.querySelectorAll('.cmd-group');
+            
+            groups.forEach(group => {
+                const items = group.querySelectorAll('.cmd-item');
+                let hasVisibleItem = false;
+                
+                items.forEach(item => {
+                    if (item.dataset.cmd.includes(term) || group.dataset.type.includes(term)) {
+                        item.style.display = 'block';
+                        hasVisibleItem = true;
+                    } else {
+                        item.style.display = 'none';
+                    }
+                });
+                
+                group.style.display = hasVisibleItem ? 'block' : 'none';
+            });
+        });
+
+        window.fillCommand = function(cmd) {
+            DOM.input.value = cmd + ' ';
+            DOM.cmdText.textContent = DOM.input.value;
+            DOM.input.focus();
+            if (commands[cmd]) updateGuide(commands[cmd], cmd);
+        };
+
+        renderCommandSidebar();
+
+        // ==========================================
+        // 5. AUDITORIA E LOG
+        // ==========================================
+        function addLog(cmdName, fullStr, statusType) {
+            const time = new Date().toLocaleTimeString('pt-BR');
+            let statusBadge = '';
+            let logMsg = '';
+            
+            const category = commands[cmdName] ? commands[cmdName].type : 'Desconhecido';
+
+            // Registar no estado interno para exportação futura
+            state.logData.push({ time, status: statusType, command: fullStr, category });
+
+            if(statusType === 'success') {
+                statusBadge = '<span class="text-emerald-400 font-bold">[OK]</span>';
+                logMsg = `Exe: <span class="text-slate-200">${fullStr}</span>`;
+            } else if (statusType === 'not_found') {
+                statusBadge = '<span class="text-rose-400 font-bold">[ERRO]</span>';
+                logMsg = `Não existe: <span class="text-slate-200">${fullStr}</span>`;
+            } else if (statusType === 'syntax') {
+                statusBadge = '<span class="text-amber-400 font-bold">[WARN]</span>';
+                logMsg = `Sintaxe: <span class="text-slate-200">${cmdName}</span>`;
+            }
+
+            const li = document.createElement('li');
+            li.className = "border-b border-slate-700/50 pb-1.5 mb-1.5 animate-fade-in flex flex-col";
+            li.innerHTML = `
+                <div><span class="text-slate-500 mr-1">${time}</span> ${statusBadge} <span class="text-slate-400 ml-1">${logMsg}</span></div>
+            `;
+            
+            DOM.logList.prepend(li);
+        }
+
+        // ==========================================
+        // 6. ATUALIZAÇÃO DO GUIA
+        // ==========================================
+        function updateGuide(cmdObj, cmdName) {
+            DOM.guidePanel.innerHTML = `
+                <div class="animate-fade-in flex flex-col h-full">
+                    <div class="flex flex-col mb-4">
+                        <span class="text-[10px] font-bold text-ubuntu-orange uppercase tracking-wider mb-1">${cmdObj.type}</span>
+                        <h3 class="text-2xl font-bold text-white font-mono border-b border-slate-700 pb-2">${cmdName}</h3>
+                    </div>
+                    <div class="bg-slate-800/80 p-4 rounded-xl border-l-4 border-blue-500 text-slate-300 text-sm leading-relaxed shadow-sm">
+                        ${cmdObj.guide}
+                    </div>
+                    
+                    <div class="mt-auto pt-5 flex items-center gap-2 text-xs text-slate-500 font-medium">
+                        <i data-lucide="shield-check" class="w-4 h-4 text-emerald-500"></i> Simulação Validada pelo Motor
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 7. PARSER E MOTOR DO TERMINAL
+        // ==========================================
+        function appendOutput(text, isInput = false) {
+            const div = document.createElement('div');
+            if (isInput) {
+                div.className = "text-white mt-1.5 font-bold flex flex-wrap";
+                div.innerHTML = `<span class="text-green-400 mr-2 whitespace-nowrap">${state.user}@${state.hostname}:${state.cwd === '/home/admin' ? '~' : state.cwd}$</span> <span class="break-all">${text}</span>`;
+            } else {
+                div.className = "text-slate-300 py-0.5";
+                div.innerHTML = text; // Permite HTML simples do motor (ex: spans coloridos)
+            }
+            DOM.output.appendChild(div);
+            DOM.container.scrollTop = DOM.container.scrollHeight;
+        }
+
+        function processCommand(rawStr) {
+            const str = rawStr.trim();
+            if (!str) return;
+
+            state.history.push(str);
+            state.historyIndex = state.history.length;
+
+            appendOutput(str, true);
+
+            const parts = str.split(/\s+/);
+            const cmdName = parts[0].toLowerCase();
+            const args = parts.slice(1);
+
+            if (commands[cmdName]) {
+                const cmdObj = commands[cmdName];
+                const output = cmdObj.execute(args);
+                
+                if (output) appendOutput(output);
+                
+                if (output && (output.includes('falta operando') || output.includes('argumento') || output.includes('faltam argumentos'))) {
+                    addLog(cmdName, str, 'syntax');
+                } else {
+                    addLog(cmdName, str, 'success');
+                    updateGuide(cmdObj, cmdName);
+                    updateProgress(cmdName);
+                }
+            } else {
+                appendOutput(`bash: ${cmdName}: comando não encontrado`);
+                addLog(cmdName, str, 'not_found');
+            }
+        }
+
+        DOM.input.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                const val = DOM.input.value;
+                DOM.input.value = '';
+                DOM.cmdText.textContent = ''; 
+                processCommand(val);
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (state.historyIndex > 0) {
+                    state.historyIndex--;
+                    DOM.input.value = state.history[state.historyIndex];
+                    DOM.cmdText.textContent = DOM.input.value;
+                }
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                if (state.historyIndex < state.history.length - 1) {
+                    state.historyIndex++;
+                    DOM.input.value = state.history[state.historyIndex];
+                    DOM.cmdText.textContent = DOM.input.value;
+                } else {
+                    state.historyIndex = state.history.length;
+                    DOM.input.value = '';
+                    DOM.cmdText.textContent = '';
+                }
+            }
+        });
+
+    </script>
+</body>
+</html>
